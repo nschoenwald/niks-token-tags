@@ -1,11 +1,16 @@
 import { MODULE, LETTERS } from './const.mjs';
 import { Settings, DEFAULT_COLORS } from './settings.mjs';
 import { IconGenerator } from './icon-generator.mjs';
+import { CombatMarker } from './combat-marker.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
+const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
+
 /**
  * Settings form for configuring the background and text colors for each letter A–Z.
+ * Every change is saved right away; icons for new colors are generated and existing letter
+ * effects are switched to them.
  */
 export class ColorConfig extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -14,12 +19,17 @@ export class ColorConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     classes: ['standard-form'],
 
     form: {
+      handler: ColorConfig.#onSubmit,
       closeOnSubmit: false,
       submitOnChange: true,
     },
 
+    actions: {
+      resetDefaults: ColorConfig.#onResetDefaults,
+    },
+
     position: {
-      width: 520,
+      width: 420,
       height: 700,
     },
 
@@ -42,78 +52,72 @@ export class ColorConfig extends HandlebarsApplicationMixin(ApplicationV2) {
    */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    const colors = Settings.getColors();
-
     context.letters = LETTERS.map(letter => {
-      const color = colors[letter] ?? DEFAULT_COLORS[letter];
+      const color = Settings.getLetterColor(letter);
       return {
         letter,
         bg: color.bg,
         text: color.text,
-        // Generate preview as data URL — always works, no file dependency
         iconDataUrl: IconGenerator.generateDataUrl(letter, color),
       };
     });
-
     return context;
   }
 
   /**
-   * Set up event listeners after rendering.
+   * Save changed colors, then create their icons and update existing letter effects.
+   * Invalid values (anything but #rrggbb) are rejected and the form is reset.
+   * @this {ColorConfig}
+   * @param {SubmitEvent|Event} event
+   * @param {HTMLFormElement} form
+   * @param {FormDataExtended} formData
    */
-  _onRender(context, options) {
-    super._onRender(context, options);
+  static async #onSubmit(event, form, formData) {
+    const submitted = foundry.utils.expandObject(formData.object).colors ?? {};
+    const colors = foundry.utils.deepClone(Settings.getColors());
+    let changed = false;
+    let invalid = false;
 
-    // Color input change handlers
-    this.element.querySelectorAll('input[data-field]').forEach(input => {
-      input.addEventListener('change', this._onColorChange.bind(this));
-    });
+    for (const letter of LETTERS) {
+      const current = colors[letter] ?? { ...DEFAULT_COLORS[letter] };
+      for (const field of ['bg', 'text']) {
+        const value = submitted[letter]?.[field]?.trim();
+        if (!value || (value.toLowerCase() === current[field]?.toLowerCase())) continue;
+        if (!HEX_PATTERN.test(value)) {
+          invalid = true;
+          continue;
+        }
+        current[field] = value.toUpperCase();
+        changed = true;
+      }
+      colors[letter] = current;
+    }
 
-    // Reset to defaults button
-    this.element.querySelector('#niks-tt-reset-defaults')?.addEventListener('click', this._onResetDefaults.bind(this));
+    if (invalid) ui.notifications.warn(`${MODULE}.colorConfig.invalidColor`, { localize: true });
+    if (changed) await this.#applyColors(colors);
+    else if (invalid) this.render();
   }
 
   /**
-   * Handle a color input change — update the setting and regenerate the icon.
-   * @param {Event} event
+   * Reset all colors to defaults.
+   * @this {ColorConfig}
    */
-  async _onColorChange(event) {
-    const input = event.currentTarget;
-    const letter = input.dataset.letter;
-    const field = input.dataset.field; // 'bg' or 'text'
-    const value = input.value;
+  static async #onResetDefaults() {
+    await this.#applyColors(foundry.utils.deepClone(DEFAULT_COLORS));
+  }
 
-    const colors = Settings.getColors();
-    if (!colors[letter]) colors[letter] = { ...DEFAULT_COLORS[letter] };
-    colors[letter][field] = value;
-
+  /**
+   * Store a color map, create any missing icons and switch existing effects to them.
+   * @param {object} colors
+   */
+  async #applyColors(colors) {
     await game.settings.set(MODULE, Settings.COLORS, colors);
-
-    // Re-upload the icon file for use in active effects
     try {
-      await IconGenerator.saveLetterIcon(letter, colors[letter], true);
-      IconGenerator.refreshImages();
+      await IconGenerator.generateAllIcons();
+      await CombatMarker.refreshLetterEffects();
     } catch (e) {
-      console.warn(`${MODULE} | Failed to regenerate icon for letter "${letter}":`, e);
+      console.warn(`${MODULE} | Failed to update letter icons:`, e);
     }
-
-    this.render();
-  }
-
-  /**
-   * Reset all colors to defaults and regenerate all icons.
-   * @param {Event} event
-   */
-  async _onResetDefaults(event) {
-    event.preventDefault();
-    await game.settings.set(MODULE, Settings.COLORS, DEFAULT_COLORS);
-
-    try {
-      await IconGenerator.generateAllIcons(true);
-    } catch (e) {
-      console.warn(`${MODULE} | Failed to regenerate icons on reset:`, e);
-    }
-
     this.render();
   }
 }

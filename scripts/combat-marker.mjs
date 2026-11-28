@@ -4,6 +4,9 @@ import { IconGenerator } from './icon-generator.mjs';
 
 const SUFFIX_PATTERN = /^(.*) \[([A-Z])\]$/;
 
+/** Delay before processing a combat, so combatants added in one go are handled in a single pass. */
+const DEBOUNCE_MS = 200;
+
 /**
  * Core logic for automatically renaming NPC tokens in combat with
  * alphabetical suffixes and applying color-coded active effects.
@@ -35,6 +38,15 @@ export class CombatMarker {
     log('Combat hooks registered.');
   }
 
+  /**
+   * Re-evaluate every combat in the world, e.g. after a tagging setting changed.
+   * Runs only on the responsible GM; the setting's onChange fires on every client.
+   */
+  static reprocessAll() {
+    if (!game.ready || !this._isResponsibleGM()) return;
+    for (const combat of game.combats) this._scheduleProcessing(combat);
+  }
+
   // ---------------------------------------------------------------------------
   // Hook Handlers
   // ---------------------------------------------------------------------------
@@ -43,102 +55,56 @@ export class CombatMarker {
    * When a combatant is added, debounce processing to avoid race conditions
    * when multiple combatants are added simultaneously.
    * @param {Combatant} combatant
-   * @param {object} options
-   * @param {string} userId
    */
-  static _onCreateCombatant(combatant, options, userId) {
+  static _onCreateCombatant(combatant) {
     if (!this._isResponsibleGM()) return;
     if (!game.settings.get(MODULE, Settings.ENABLED)) return;
     if (!this._isNPC(combatant)) return;
-
-    const combat = combatant.combat;
-    if (!combat) return;
-
-    // Clear any existing debounce timer for this combat
-    if (this._pendingCombats.has(combat.id)) {
-      clearTimeout(this._pendingCombats.get(combat.id));
-    }
-
-    // Debounce: wait for all combatants to be added before processing
-    this._pendingCombats.set(combat.id, setTimeout(() => {
-      this._pendingCombats.delete(combat.id);
-      this._processAllGroups(combat);
-    }, 200));
+    if (combatant.combat) this._scheduleProcessing(combatant.combat);
   }
 
   /**
-   * When a combatant is removed, handle the remaining enemy group(s).
-   * If only one enemy NPC token remains in the combat, remove its suffix and effect.
-   * If more than one remain, leave their existing suffixes intact (stable ordering),
-   * unless includeSingletons is false and only one remains for that specific actor.
+   * When a combatant is removed, restore its token (if names are restored at combat end), then
+   * re-evaluate the remaining combatants. Remaining letters are kept (stable ordering); a group that
+   * shrinks to a single token, or a combat with a single enemy left, loses its tags.
    * @param {Combatant} combatant
-   * @param {object} options
-   * @param {string} userId
    */
-  static async _onDeleteCombatant(combatant, options, userId) {
+  static async _onDeleteCombatant(combatant) {
     if (!this._isResponsibleGM()) return;
-    if (!game.settings.get(MODULE, Settings.ENABLED)) return;
     if (!this._isNPC(combatant)) return;
 
     const combat = combatant.combat;
     if (!combat) return;
 
-    // Remaining enemy NPCs in combat (excluding the deleted combatant)
-    const remainingEnemyNPCs = combat.combatants.filter(
-      c => c.id !== combatant.id && this._isEnemyNPC(c)
-    );
-
-    const plan = this._createPlan();
-
-    // If only one (or zero) enemy NPC token remains in the combat, don't assign tags
-    if (remainingEnemyNPCs.length <= 1) {
-      for (const remaining of remainingEnemyNPCs) {
-        this._planRemoveSuffix(plan, remaining);
-      }
-      await this._commitPlan(combat, plan);
-      return;
+    if (game.settings.get(MODULE, Settings.RESTORE_ON_COMBAT_END)) {
+      const plan = this._createPlan();
+      const remainingActors = new Set(combat.combatants.filter(c => c.id !== combatant.id).map(c => c.actor));
+      this._planRestoreToken(plan, combatant, remainingActors);
+      await this._commitPlan(null, plan);
     }
 
-    const actorId = combatant.actorId;
-    if (!actorId) return;
-
-    // Get remaining combatants with the same actor (excluding the deleted one)
-    const remainingForActor = remainingEnemyNPCs.filter(c => c.actorId === actorId);
-
-    const includeSingletons = game.settings.get(MODULE, Settings.INCLUDE_SINGLETONS);
-
-    if (remainingForActor.length === 1 && !includeSingletons) {
-      // Only one left of this type, and we don't letter singletons
-      this._planRemoveSuffix(plan, remainingForActor[0]);
-      await this._commitPlan(combat, plan);
-    }
-    // If 2+ remain, keep their existing suffixes for stability (no re-lettering mid-combat)
+    if (game.settings.get(MODULE, Settings.ENABLED)) this._scheduleProcessing(combat);
   }
 
   /**
    * When combat is deleted, optionally restore all original token names and remove effects.
    * The combat and its combatants are already deleted from the DB at this point,
    * so we only update tokens and actors directly (not the combatant documents).
+   * Runs even if tagging is disabled, so tokens tagged before it was turned off are cleaned up.
    * @param {Combat} combat
-   * @param {object} options
-   * @param {string} userId
    */
-  static async _onDeleteCombat(combat, options, userId) {
+  static async _onDeleteCombat(combat) {
+    clearTimeout(this._pendingCombats.get(combat.id));
+    this._pendingCombats.delete(combat.id);
+    this._rerunRequested.delete(combat.id);
+
     if (!this._isResponsibleGM()) return;
-    if (!game.settings.get(MODULE, Settings.ENABLED)) return;
     if (!game.settings.get(MODULE, Settings.RESTORE_ON_COMBAT_END)) return;
 
     const plan = this._createPlan();
     for (const combatant of combat.combatants) {
       if (!this._isNPC(combatant)) continue;
-      const originalName = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME);
-      if (!originalName) continue;
-
-      // Restore original token name directly (combat/combatant is already deleted)
-      this._planTokenUpdate(plan, combatant.token, { name: originalName });
-
-      // Remove letter effects from actor directly
-      this._planEffect(plan, combatant.actor, null);
+      this._planRestoreToken(plan, combatant);
     }
 
     await this._commitPlan(null, plan);
@@ -150,12 +116,25 @@ export class CombatMarker {
   // ---------------------------------------------------------------------------
 
   /**
-   * Process all NPC actor groups in a combat, assigning suffixes where needed.
+   * Process a combat after a short delay, restarting the delay on every new request.
+   * @param {Combat} combat
+   */
+  static _scheduleProcessing(combat) {
+    clearTimeout(this._pendingCombats.get(combat.id));
+    this._pendingCombats.set(combat.id, setTimeout(() => {
+      this._pendingCombats.delete(combat.id);
+      this._processAllGroups(combat);
+    }, DEBOUNCE_MS));
+  }
+
+  /**
+   * Process all NPC groups in a combat, assigning suffixes where needed.
    * Uses a processing lock to prevent re-entrant execution. A request that arrives while
    * the combat is being processed schedules one more pass once the current one finishes.
    * @param {Combat} combat
    */
   static async _processAllGroups(combat) {
+    if (!game.combats.has(combat.id)) return;
     if (this._processingLock.has(combat.id)) {
       log(`Already processing combat ${combat.id} — queuing another pass.`);
       this._rerunRequested.add(combat.id);
@@ -164,52 +143,52 @@ export class CombatMarker {
     this._processingLock.add(combat.id);
 
     try {
+      // Effects reference the icon files, so wait until they exist
+      await IconGenerator.ready;
+
+      const plan = this._createPlan();
+
+      // Tagging was turned off: clear tags if names are meant to be restored, otherwise leave them
+      if (!game.settings.get(MODULE, Settings.ENABLED)) {
+        if (game.settings.get(MODULE, Settings.RESTORE_ON_COMBAT_END)) {
+          this._planClearAll(plan, combat);
+          await this._commitPlan(combat, plan);
+        }
+        return;
+      }
+
       const isGlobal = game.settings.get(MODULE, Settings.UNIQUE_LETTERS);
       const includeSingletons = game.settings.get(MODULE, Settings.INCLUDE_SINGLETONS);
-
       const enemyNPCs = this._getEnemyNPCs(combat);
-      const plan = this._createPlan();
 
       // When there is only one (or zero) enemy NPC token in the combat, don't assign tags
       if (enemyNPCs.length <= 1) {
         log(`Only ${enemyNPCs.length} enemy NPC token(s) in combat — skipping tag assignment and clearing existing tags.`);
-        for (const combatant of combat.combatants) {
-          if (combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME) || combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER)) {
-            this._planRemoveSuffix(plan, combatant);
-          }
-        }
+        this._planClearAll(plan, combat);
         await this._commitPlan(combat, plan);
         return;
       }
 
-      // Group all enemy NPC combatants by actorId
-      const actorGroups = new Map();
+      // Group enemy NPCs by the name they show without a tag. Grouping by actor would miss duplicates:
+      // every drop from a compendium creates its own world actor.
+      const groups = new Map();
       for (const combatant of enemyNPCs) {
-        const actorId = combatant.actorId;
-        if (!actorId) continue;
-        if (!actorGroups.has(actorId)) actorGroups.set(actorId, []);
-        actorGroups.get(actorId).push(combatant);
+        const key = this._getGroupKey(combatant);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(combatant);
       }
 
       const groupsToProcess = [];
-
-      for (const group of actorGroups.values()) {
-        if (group.length === 1 && !includeSingletons) {
-          this._planRemoveSuffix(plan, group[0]);
-        } else if (group.length > 0) {
-          groupsToProcess.push(group);
-        }
+      for (const group of groups.values()) {
+        if ((group.length === 1) && !includeSingletons) this._planRemoveSuffix(plan, group[0]);
+        else groupsToProcess.push(group);
       }
 
       if (isGlobal) {
-        const allNpcsToProcess = groupsToProcess.flat();
-        if (allNpcsToProcess.length > 0) {
-          this._planGroupSuffixes(plan, allNpcsToProcess);
-        }
+        const all = groupsToProcess.flat();
+        if (all.length > 0) this._planGroupSuffixes(plan, all);
       } else {
-        for (const group of groupsToProcess) {
-          this._planGroupSuffixes(plan, group);
-        }
+        for (const group of groupsToProcess) this._planGroupSuffixes(plan, group);
       }
 
       await this._commitPlan(combat, plan);
@@ -229,145 +208,169 @@ export class CombatMarker {
 
   /**
    * Plan suffix assignment for a group of combatants sharing a letter sequence.
+   * Existing letters are kept. If two tokens carry the same letter (e.g. a tagged token was copied),
+   * the one the letter was assigned to keeps it and the other gets a new letter.
+   * New letters follow the order the combatants were added in.
    * @param {object} plan
    * @param {Combatant[]} group
    */
   static _planGroupSuffixes(plan, group) {
     const usedLetters = new Set();
     const unassigned = [];
+    const lettered = [];
 
-    // First pass: identify tokens that already have a letter suffix or flag
     for (const combatant of group) {
       const tokenDoc = combatant.token;
       if (!tokenDoc) continue;
 
-      const nameMatch = tokenDoc.name.match(SUFFIX_PATTERN);
-
+      const flagLetter = combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER);
+      const nameMatch = tokenDoc._source.name?.match(SUFFIX_PATTERN);
       if (nameMatch) {
-        // Token has a letter suffix in its name
-        const baseName = nameMatch[1];
-        const letter = nameMatch[2];
-        usedLetters.add(letter);
-
-        const flagLetter = combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER);
-        const originalName = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME);
-
-        // Update flags if they don't match the current name suffix
-        if (flagLetter !== letter || originalName !== baseName) {
-          plan.combatantUpdates.push({
-            _id: combatant.id,
-            [`flags.${MODULE}.${FLAGS.ORIGINAL_NAME}`]: baseName,
-            [`flags.${MODULE}.${FLAGS.COMBAT_LETTER}`]: letter,
-          });
-        }
-
-        // Check if the actor has the correct active effect and no mismatched ones
-        const actor = combatant.actor;
-        if (actor) {
-          const effects = this._getLetterEffects(actor);
-          const hasCorrectEffect = effects.some(e => e.getFlag(MODULE, FLAGS.COMBAT_LETTER) === letter);
-          const hasMismatchingEffect = effects.some(e => e.getFlag(MODULE, FLAGS.COMBAT_LETTER) !== letter);
-
-          if (!hasCorrectEffect || hasMismatchingEffect) {
-            this._planEffect(plan, actor, letter);
-          }
-        }
+        lettered.push({ combatant, baseName: nameMatch[1], letter: nameMatch[2], fromName: true, owner: flagLetter === nameMatch[2] });
+      } else if (flagLetter) {
+        // The token was renamed without its tag: keep its letter reserved, but don't rename it
+        lettered.push({ combatant, baseName: tokenDoc._source.name, letter: flagLetter, fromName: false, owner: true });
       } else {
-        const flagLetter = combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER);
-        if (flagLetter) {
-          usedLetters.add(flagLetter);
-        } else {
-          unassigned.push(combatant);
-        }
+        unassigned.push({ combatant, baseName: combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME) ?? tokenDoc._source.name });
+      }
+    }
+
+    // Combatants the letter was assigned to win a clash over copies that only carry it in their name
+    lettered.sort((a, b) => Number(b.owner) - Number(a.owner));
+
+    for (const entry of lettered) {
+      const { combatant, baseName, letter } = entry;
+      if (usedLetters.has(letter)) {
+        log(`Letter "${letter}" is already taken — assigning a new letter to "${combatant.token.name}".`);
+        unassigned.push({ combatant, baseName });
+        continue;
+      }
+      usedLetters.add(letter);
+      if (!entry.fromName) continue;
+
+      // Update flags if they don't match the current name suffix
+      const flagLetter = combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER);
+      const originalName = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME);
+      if (flagLetter !== letter || originalName !== baseName) {
+        plan.combatantUpdates.push({
+          _id: combatant.id,
+          [`flags.${MODULE}.${FLAGS.ORIGINAL_NAME}`]: baseName,
+          [`flags.${MODULE}.${FLAGS.COMBAT_LETTER}`]: letter,
+        });
+      }
+
+      // Check that the actor has the correct, current effect and no mismatched ones
+      const actor = combatant.actor;
+      if (actor) {
+        const effects = this._getLetterEffects(actor);
+        const isCurrent = (effects.length === 1) && this._isEffectCurrent(effects[0], letter);
+        if (!isCurrent) this._planEffect(plan, actor, letter);
       }
     }
 
     if (unassigned.length === 0) return;
 
-    // Sort unassigned combatants by Actor Name (to group same types together),
-    // then by ID (proxy for creation order) for stable assignment
-    unassigned.sort((a, b) => {
-      const nameA = a.actor?.name || '';
-      const nameB = b.actor?.name || '';
-      if (nameA !== nameB) {
-        return nameA.localeCompare(nameB);
-      }
-      return a.id.localeCompare(b.id);
-    });
-
-    // Assign letters sequentially, skipping already-used ones, wrapping at Z
-    let letterIndex = 0;
-    for (const combatant of unassigned) {
-      // Find the next unused letter
-      while (usedLetters.has(LETTERS[letterIndex % LETTERS.length])) {
-        letterIndex++;
-        // Safety: if we've wrapped around completely, just start double-assigning
-        if (letterIndex >= LETTERS.length * 2) break;
-      }
-      const letter = LETTERS[letterIndex % LETTERS.length];
-      usedLetters.add(letter);
-      letterIndex++;
-
-      this._planAssignSuffix(plan, combatant, letter);
+    // Assign the first free letter; once all 26 are taken, reuse them in order from A
+    let overflow = 0;
+    for (const { combatant, baseName } of unassigned) {
+      let letter = LETTERS.find(l => !usedLetters.has(l));
+      if (letter) usedLetters.add(letter);
+      else letter = LETTERS[overflow++ % LETTERS.length];
+      this._planAssignSuffix(plan, combatant, letter, baseName);
     }
   }
 
   /**
-   * Plan assigning a letter suffix to a combatant: rename the token and combatant, and apply the effect.
+   * Plan assigning a letter suffix to a combatant: rename the token and apply the effect.
+   * The combatant shows the token's name; it is only renamed if it has a name of its own.
    * @param {object} plan
    * @param {Combatant} combatant
    * @param {string} letter
+   * @param {string} baseName - Name without a tag
    */
-  static _planAssignSuffix(plan, combatant, letter) {
+  static _planAssignSuffix(plan, combatant, letter, baseName) {
     const tokenDoc = combatant.token;
     if (!tokenDoc) return;
 
-    // Store the original name if not already stored
-    const existingOriginal = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME);
-    const baseName = existingOriginal ?? tokenDoc.name;
     const newName = `${baseName} [${letter}]`;
-
     log(`Assigning suffix "${letter}" to "${baseName}" → "${newName}"`);
 
     this._planTokenUpdate(plan, tokenDoc, { name: newName });
-    plan.combatantUpdates.push({
+    const update = {
       _id: combatant.id,
-      name: newName,
       [`flags.${MODULE}.${FLAGS.ORIGINAL_NAME}`]: baseName,
       [`flags.${MODULE}.${FLAGS.COMBAT_LETTER}`]: letter,
-    });
+    };
+    const ownName = combatant._source.name;
+    if (ownName) update.name = `${ownName.match(SUFFIX_PATTERN)?.[1] ?? ownName} [${letter}]`;
+    plan.combatantUpdates.push(update);
     this._planEffect(plan, combatant.actor, letter);
   }
 
   /**
-   * Plan removing the letter suffix from a combatant and restoring its original name.
+   * Plan removing the letter suffix from a combatant that stays in combat.
    * @param {object} plan
    * @param {Combatant} combatant
    */
   static _planRemoveSuffix(plan, combatant) {
-    let originalName = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME);
-    if (!originalName) {
-      const match = combatant.name?.match(SUFFIX_PATTERN) ?? combatant.token?.name?.match(SUFFIX_PATTERN);
-      if (match) {
-        originalName = match[1];
-      }
+    const tokenName = combatant.token?._source.name;
+    const tokenMatch = tokenName?.match(SUFFIX_PATTERN);
+    if (tokenMatch) {
+      log(`Removing suffix from "${tokenName}" → "${tokenMatch[1]}"`);
+      this._planTokenUpdate(plan, combatant.token, { name: tokenMatch[1] });
     }
 
-    if (originalName) {
-      log(`Removing suffix from "${combatant.name}" → "${originalName}"`);
+    const hasFlags = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME) || combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER);
+    const update = { _id: combatant.id };
+    if (hasFlags) this._planFlagDeletion(update, [FLAGS.ORIGINAL_NAME, FLAGS.COMBAT_LETTER]);
 
-      this._planTokenUpdate(plan, combatant.token, { name: originalName });
-      plan.combatantUpdates.push({
-        _id: combatant.id,
-        name: originalName,
-        [`flags.${MODULE}.-=${FLAGS.ORIGINAL_NAME}`]: null,
-        [`flags.${MODULE}.-=${FLAGS.COMBAT_LETTER}`]: null,
-      });
+    // A name of the combatant's own: drop the tag. Older versions copied the tagged token name onto the
+    // combatant; clear that copy so the tracker follows the token's name again.
+    const ownMatch = combatant._source.name?.match(SUFFIX_PATTERN);
+    if (ownMatch) {
+      const restoredTokenName = tokenMatch?.[1] ?? tokenName;
+      const isCopy = (ownMatch[1] === restoredTokenName) || (ownMatch[1] === combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME));
+      update.name = isCopy ? '' : ownMatch[1];
     }
+    if (Object.keys(update).length > 1) plan.combatantUpdates.push(update);
 
     // Remove the active effect (no-op if the actor has none)
     if (combatant.actor && this._getLetterEffects(combatant.actor).length > 0) {
       this._planEffect(plan, combatant.actor, null);
+    }
+  }
+
+  /**
+   * Plan clearing the tags of every tagged combatant in a combat.
+   * @param {object} plan
+   * @param {Combat} combat
+   */
+  static _planClearAll(plan, combat) {
+    for (const combatant of combat.combatants) {
+      if (combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME) || combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER)) {
+        this._planRemoveSuffix(plan, combatant);
+      }
+    }
+  }
+
+  /**
+   * Plan restoring the token of a combatant that left combat (removed, or its combat was deleted):
+   * strip the tag from the token name and remove the letter effect. Only touches combatants this
+   * module tagged. The combatant itself is gone, so it isn't updated.
+   * @param {object} plan
+   * @param {Combatant} combatant
+   * @param {Set<Actor>} [keepActors] - Actors still in combat through another combatant; their effect stays
+   */
+  static _planRestoreToken(plan, combatant, keepActors = new Set()) {
+    if (!combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME) && !combatant.getFlag(MODULE, FLAGS.COMBAT_LETTER)) return;
+
+    const tokenDoc = combatant.token;
+    const match = tokenDoc?._source.name?.match(SUFFIX_PATTERN);
+    if (match) this._planTokenUpdate(plan, tokenDoc, { name: match[1] });
+
+    const actor = combatant.actor;
+    if (actor && !keepActors.has(actor) && this._getLetterEffects(actor).length > 0) {
+      this._planEffect(plan, actor, null);
     }
   }
 
@@ -388,16 +391,30 @@ export class CombatMarker {
   }
 
   /**
-   * Queue a token update, grouped by parent scene.
+   * Queue a token update, grouped by parent scene. Skips tokens that no longer exist.
    * @param {object} plan
    * @param {TokenDocument} tokenDoc
    * @param {object} changes
    */
   static _planTokenUpdate(plan, tokenDoc, changes) {
     const scene = tokenDoc?.parent;
-    if (!scene) return;
+    if (!scene?.tokens.has(tokenDoc.id)) return;
     if (!plan.tokenUpdates.has(scene)) plan.tokenUpdates.set(scene, []);
     plan.tokenUpdates.get(scene).push({ _id: tokenDoc.id, ...changes });
+  }
+
+  /**
+   * Add flag deletions to an update object.
+   * V14 deprecates the `-=key` syntax in favour of the ForcedDeletion operator, which V13 doesn't have.
+   * @param {object} update
+   * @param {string[]} keys
+   */
+  static _planFlagDeletion(update, keys) {
+    const ForcedDeletion = foundry.data.operators?.ForcedDeletion;
+    for (const key of keys) {
+      if (ForcedDeletion) update[`flags.${MODULE}.${key}`] = new ForcedDeletion();
+      else update[`flags.${MODULE}.-=${key}`] = null;
+    }
   }
 
   /**
@@ -449,6 +466,17 @@ export class CombatMarker {
   }
 
   /**
+   * Whether a letter effect shows the given letter with the current icon and name.
+   * @param {ActiveEffect} effect
+   * @param {string} letter
+   * @returns {boolean}
+   */
+  static _isEffectCurrent(effect, letter) {
+    const data = this._buildEffectData(letter);
+    return (effect.getFlag(MODULE, FLAGS.COMBAT_LETTER) === letter) && (effect.img === data.img) && (effect.name === data.name);
+  }
+
+  /**
    * Ensure an actor carries exactly the letter effect for `letter` (or none if null).
    * An existing letter effect is updated in place rather than deleted and re-created.
    * Effects are written directly (not via toggleStatusEffect) so we can pass { animate: false }
@@ -484,13 +512,44 @@ export class CombatMarker {
   }
 
   /**
+   * Update the icon and name of every letter effect that is out of date, e.g. after a color change.
+   * Covers actors in combats, world actors and the tokens of the viewed scene.
+   */
+  static async refreshLetterEffects() {
+    if (!game.user.isGM) return;
+    const actors = new Set();
+    for (const combat of game.combats) {
+      for (const combatant of combat.combatants) if (combatant.actor) actors.add(combatant.actor);
+    }
+    for (const actor of game.actors) actors.add(actor);
+    for (const tokenDoc of canvas?.scene?.tokens ?? []) if (tokenDoc.actor) actors.add(tokenDoc.actor);
+
+    const writes = [];
+    for (const actor of actors) {
+      const updates = this._getLetterEffects(actor)
+        .map(effect => [effect, effect.getFlag(MODULE, FLAGS.COMBAT_LETTER)])
+        .filter(([effect, letter]) => !this._isEffectCurrent(effect, letter))
+        .map(([effect, letter]) => {
+          const { img, name } = this._buildEffectData(letter);
+          return { _id: effect.id, img, name };
+        });
+      if (updates.length === 0) continue;
+      writes.push(actor.updateEmbeddedDocuments('ActiveEffect', updates, { animate: false }).catch(e => {
+        console.warn(`${MODULE} | Could not update letter effects of "${actor.name}":`, e);
+      }));
+    }
+    await Promise.all(writes);
+    log(`Refreshed ${writes.length} actor(s) with outdated letter effects.`);
+  }
+
+  /**
    * Build the ActiveEffect data for a letter.
    * @param {string} letter
    * @returns {object}
    */
   static _buildEffectData(letter) {
     const effectData = {
-      name: letter,
+      name: game.i18n.format(`${MODULE}.effectName`, { letter }),
       img: IconGenerator.getEffectIconPath(letter),
       statuses: [`${MODULE}.${letter}`],
       flags: {
@@ -520,6 +579,28 @@ export class CombatMarker {
     if (!game.user.isGM) return false;
     const activeGM = game.users.activeGM;
     return activeGM ? activeGM.isSelf : true;
+  }
+
+  /**
+   * The name a combatant's token has without a tag.
+   * @param {Combatant} combatant
+   * @returns {string}
+   */
+  static _getBaseName(combatant) {
+    const flag = combatant.getFlag(MODULE, FLAGS.ORIGINAL_NAME);
+    if (flag) return flag;
+    const name = combatant.token?._source.name ?? combatant.actor?.name ?? '';
+    return name.match(SUFFIX_PATTERN)?.[1] ?? name;
+  }
+
+  /**
+   * The key that decides which combatants count as duplicates: their untagged name.
+   * @param {Combatant} combatant
+   * @returns {string}
+   */
+  static _getGroupKey(combatant) {
+    const base = this._getBaseName(combatant).trim().toLocaleLowerCase();
+    return base ? `name:${base}` : `actor:${combatant.actorId}`;
   }
 
   /**
@@ -567,7 +648,7 @@ export class CombatMarker {
   }
 
   /**
-   * Get all enemy NPC combatants in a combat.
+   * Get all enemy NPC combatants in a combat, in the order they were added.
    * @param {Combat} combat
    * @returns {Combatant[]}
    */

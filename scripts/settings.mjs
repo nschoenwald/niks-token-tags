@@ -45,8 +45,10 @@ export class Settings {
   /**
    * Register all module settings.
    * @param {typeof import('./color-config.mjs').ColorConfig} ColorConfigClass
+   * @param {object} [callbacks]
+   * @param {Function} [callbacks.onTaggingChange] - Called when a setting that decides which tokens are tagged changes
    */
-  static registerSettings(ColorConfigClass) {
+  static registerSettings(ColorConfigClass, { onTaggingChange } = {}) {
     game.settings.register(MODULE, this.ENABLED, {
       name: `${MODULE}.settings.enabled.Name`,
       hint: `${MODULE}.settings.enabled.Hint`,
@@ -54,6 +56,7 @@ export class Settings {
       config: true,
       type: Boolean,
       default: true,
+      onChange: () => onTaggingChange?.(),
     });
 
     game.settings.register(MODULE, this.UNIQUE_LETTERS, {
@@ -63,6 +66,7 @@ export class Settings {
       config: true,
       type: Boolean,
       default: true,
+      onChange: () => onTaggingChange?.(),
     });
 
     game.settings.register(MODULE, this.INCLUDE_SINGLETONS, {
@@ -72,6 +76,7 @@ export class Settings {
       config: true,
       type: Boolean,
       default: false,
+      onChange: () => onTaggingChange?.(),
     });
 
     game.settings.register(MODULE, this.RESTORE_ON_COMBAT_END, {
@@ -90,6 +95,7 @@ export class Settings {
       config: true,
       type: String,
       default: 'assets/niks-token-tags',
+      filePicker: 'folder',
       requiresReload: true,
     });
 

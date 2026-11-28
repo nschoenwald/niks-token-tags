@@ -35,9 +35,7 @@
       "title": "Token Tags — Couleurs des lettres",
       "letterHeader": "Lettre",
       "bgColorHeader": "Fond",
-      "bgHexHeader": "Hex",
       "textColorHeader": "Texte",
-      "textHexHeader": "Hex",
       "previewHeader": "Aperçu",
       "resetDefaults": "Rétablir les valeurs par défaut"
     }

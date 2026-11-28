@@ -7,7 +7,7 @@
       },
       "uniqueLetters": {
         "Name": "Buchstaben global eindeutig",
-        "Hint": "Wenn aktiviert, werden Buchstaben über alle NSC-Arten im Kampf hinweg eindeutig vergeben (z. B. Goblin A, Hobgoblin B). Wenn deaktiviert, gelten die Buchstaben je Akteur-Art (z. B. Goblin A, Hobgoblin A)."
+        "Hint": "Wenn aktiviert, werden Buchstaben über alle NSC im Kampf hinweg eindeutig vergeben (z. B. Goblin A, Hobgoblin B). Wenn deaktiviert, beginnen die Buchstaben für jeden Kreaturnamen neu (z. B. Goblin A, Hobgoblin A)."
       },
       "includeSingletons": {
         "Name": "Einzelne Kreaturen beschriften",
@@ -35,11 +35,11 @@
       "title": "Token Tags – Buchstabenfarben",
       "letterHeader": "Buchstabe",
       "bgColorHeader": "Hintergrund",
-      "bgHexHeader": "Hex",
       "textColorHeader": "Text",
-      "textHexHeader": "Hex",
       "previewHeader": "Vorschau",
-      "resetDefaults": "Auf Standard zurücksetzen"
-    }
+      "resetDefaults": "Auf Standard zurücksetzen",
+      "invalidColor": "Farben müssen Hex-Werte wie #E53935 sein. Der ungültige Wert wurde nicht gespeichert."
+    },
+    "effectName": "Token-Tag {letter}"
   }
 }

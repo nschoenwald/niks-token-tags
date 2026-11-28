@@ -7,7 +7,7 @@
       },
       "uniqueLetters": {
         "Name": "Unique Letters Globally",
-        "Hint": "When enabled, assigns unique letters across all types of NPCs in the combat (e.g., Goblin A, Hobgoblin B). When disabled, letters are per-actor type (e.g., Goblin A, Hobgoblin A)."
+        "Hint": "When enabled, assigns unique letters across all NPCs in the combat (e.g., Goblin A, Hobgoblin B). When disabled, letters restart for each creature name (e.g., Goblin A, Hobgoblin A)."
       },
       "includeSingletons": {
         "Name": "Letter Unique Creatures",
@@ -35,11 +35,11 @@
       "title": "Token Tags — Letter Colors",
       "letterHeader": "Letter",
       "bgColorHeader": "Background",
-      "bgHexHeader": "Hex",
       "textColorHeader": "Text",
-      "textHexHeader": "Hex",
       "previewHeader": "Preview",
-      "resetDefaults": "Reset to Defaults"
-    }
+      "resetDefaults": "Reset to Defaults",
+      "invalidColor": "Colors must be hex values like #E53935. The invalid value was not saved."
+    },
+    "effectName": "Token Tag {letter}"
   }
 }

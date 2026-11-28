@@ -1,5 +1,29 @@
 # Changelog
 
+## 14.5.0
+
+### Fixes
+
+- **Monsters dragged in from a compendium now get letters.** Tokens count as duplicates when they share a name. Before, every compendium drop counted as a different creature, so three Goblins could stay without any letter.
+- **Tokens removed from combat get their name back.** A token taken out of the combat tracker no longer keeps its letter and effect for good. This follows the "Restore Names on Combat End" setting.
+- **Color changes show up right away.** Changing a letter color now updates the icons of tokens already tagged, for everyone, without a reload.
+- **No more duplicate letters from copied tokens.** Copying a tagged token and adding it to combat gives the copy a new letter.
+- **Turning the module off cleans up.** With "Restore Names on Combat End" on, disabling Token Tags removes the letters from running combats, and ending a combat restores names even while the module is disabled.
+- **Changed settings apply to running combats.** "Unique Letters Globally" and "Letter Unique Creatures" now take effect immediately.
+- Letters now follow the order tokens were added to combat.
+- With more than 26 enemies, letters start over at A instead of skipping every other letter.
+- Combatants added while the module is still starting up are no longer missed.
+- An Assistant GM without upload permission no longer gets an error on every load.
+- No deprecation warning in the console on Foundry V14 when a letter is removed.
+- The combat tracker no longer gets a name of its own for tagged combatants, so renaming a token shows in the tracker again.
+- With Hide NPC Names, older chat messages no longer show a letter their token only got later.
+
+### Improvements
+
+- Letter effects are now called "Token Tag A", "Token Tag B"… instead of just the letter.
+- **Letter Color Settings:** each color is one picker with its hex field, and invalid values are rejected with a message. The table header now matches the light theme too.
+- **Icon Storage Directory** has a folder browse button.
+
 ## 14.4.0
 
 - The module is now available in French, reviewed by Kameleau. Thank you!

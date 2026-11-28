@@ -52,6 +52,9 @@ export class Compatibility {
   /** Token → what its nameplate was last checked against: `{ text, name, combat, version }`. */
   static _nameplateChecks = new WeakMap();
 
+  /** Letters stripped from a message's speaker alias by the fallback alias hook, keyed by message. */
+  static _strippedAliasLetters = new WeakMap();
+
   /** Cache of compiled chat censor patterns keyed by hideParts flag and name. */
   static _chatPatternCache = new Map();
 
@@ -427,16 +430,16 @@ export class Compatibility {
 
   static _registerCombatTrackerHooks() {
     Hooks.on('renderCombatTracker', (app, html) => {
-      this._fixCombatTracker(html);
+      this._fixCombatTracker(html, app.viewed ?? game.combat);
     });
   }
 
   /**
    * Walk combat tracker entries and ensure each lettered NPC displays its suffix.
    * @param {HTMLElement} html
+   * @param {Combat|null} combat - The combat the tracker shows
    */
-  static _fixCombatTracker(html) {
-    const combat = game.combat;
+  static _fixCombatTracker(html, combat) {
     if (!combat || !html) return;
 
     const entries = html.querySelectorAll('li[data-combatant-id]');
@@ -449,7 +452,8 @@ export class Compatibility {
       if (!letter) continue;
 
       const suffix = `[${letter}]`;
-      const nameEl = entry.querySelector('.token-name h4')
+      const nameEl = entry.querySelector('.token-name .name')
+        || entry.querySelector('.token-name h4')
         || entry.querySelector('.token-name a')
         || entry.querySelector('.token-name');
       if (!nameEl || typeof nameEl.textContent !== 'string') continue;
@@ -478,12 +482,14 @@ export class Compatibility {
 
   /**
    * Ensure sender name in chat message card retains the letter suffix.
+   * The letter comes from the speaker alias the message was created with, so an old message never
+   * shows the letter its token has now.
    * @param {ChatMessage} message
    * @param {HTMLElement} html
    */
   static _restoreLetterInChat(message, html) {
     if (!html) return;
-    const letter = this.extractLetter(message);
+    const letter = this._matchLetterString(message.speaker?.alias) ?? this._strippedAliasLetters.get(message) ?? null;
     if (!letter) return;
 
     const suffix = `[${letter}]`;
@@ -517,6 +523,7 @@ export class Compatibility {
       if (!alias || !/\s\[[A-Z]\]$/.test(alias)) return;
 
       const stripped = Compatibility._stripOurSuffix(alias);
+      Compatibility._strippedAliasLetters.set(message, Compatibility._matchLetterString(alias));
       const originalSpeaker = message.speaker;
       const patchedSpeaker = Object.assign(Object.create(null), originalSpeaker, { alias: stripped });
 

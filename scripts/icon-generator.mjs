@@ -1,102 +1,92 @@
 import { MODULE, LETTERS, log } from './const.mjs';
 import { Settings } from './settings.mjs';
 
-const { FilePicker } = foundry.applications.apps;
-
 const ICON_SIZE = 100;
 const FILE_EXT = 'webp';
 const ACTIVE_SOURCE = 'data';
 
 /**
+ * The FilePicker class to use, honouring overrides from hosting modules (e.g. The Forge).
+ * @returns {typeof foundry.applications.apps.FilePicker}
+ */
+function getFilePicker() {
+  const { FilePicker } = foundry.applications.apps;
+  return FilePicker.implementation ?? FilePicker;
+}
+
+/**
  * Generates and manages letter icon images for token tags.
  * Draws a colored rounded-rect background with a centered letter.
+ *
+ * File names contain the colors (e.g. `A-e53935-ffffff.webp`), so a color change produces a new
+ * file instead of overwriting the old one. Browsers and Foundry's texture cache would otherwise keep
+ * showing the old icon until every client reloads.
  */
 export class IconGenerator {
 
-  /** Cache-buster counter to force browsers to reload updated icons. */
-  static _cacheBuster = Date.now();
-
-  /** Map of letter → actual uploaded file path returned by FilePicker. */
+  /** Map of file name → actual uploaded file path returned by FilePicker. */
   static _uploadedPaths = new Map();
 
   /**
-   * Bump the cache-buster so that icon URLs are refreshed.
+   * Resolves once the letter icons exist (or generation has failed or was skipped).
+   * Combat processing waits for it, so effects never point at files that aren't there yet.
+   * @type {Promise<void>}
    */
-  static refreshImages() {
-    this._cacheBuster = Date.now();
-  }
+  static ready = Promise.resolve();
 
   /**
    * Get the directory path where icons are stored in the Foundry data folder.
-   * Reads from the iconDirectory setting.
    * @returns {string}
    */
   static getDirectoryPath() {
-    return Settings.getIconDirectory();
+    return Settings.getIconDirectory().replace(/\/+$/, '');
   }
 
   /**
-   * Get the file name for a letter icon.
+   * Get the file name for a letter icon with the given colors.
    * @param {string} letter
+   * @param {{ bg: string, text: string }} [colors] - Defaults to the configured colors
    * @returns {string}
    */
-  static getFileName(letter) {
-    return `${letter}.${FILE_EXT}`;
+  static getFileName(letter, colors = Settings.getLetterColor(letter)) {
+    const hex = value => String(value).replace('#', '').toLowerCase();
+    return `${letter}-${hex(colors.bg)}-${hex(colors.text)}.${FILE_EXT}`;
   }
 
   /**
-   * Get the full file path (relative to data root) for a letter icon.
-   * @param {string} letter
-   * @returns {string}
-   */
-  static getFilePath(letter) {
-    return `${this.getDirectoryPath()}/${this.getFileName(letter)}`;
-  }
-
-  /**
-   * Get the image path for display in img tags (includes cache buster).
-   * Uses the actual path returned by FilePicker.upload if available.
-   * @param {string} letter
-   * @returns {string}
-   */
-  static getImagePath(letter) {
-    const path = this._uploadedPaths.get(letter) ?? this.getFilePath(letter);
-    return `${path}?v=${this._cacheBuster}`;
-  }
-
-  /**
-   * Get the clean file path for use in stored document references (e.g. ActiveEffect.img).
-   * No cache buster — returns the raw path suitable for database storage.
+   * Get the file path for use in stored document references (e.g. ActiveEffect.img).
    * @param {string} letter
    * @returns {string}
    */
   static getEffectIconPath(letter) {
-    return this._uploadedPaths.get(letter) ?? this.getFilePath(letter);
+    const fileName = this.getFileName(letter);
+    return this._uploadedPaths.get(fileName) ?? `${this.getDirectoryPath()}/${fileName}`;
+  }
+
+  /**
+   * Whether this user may create the icon files.
+   * @returns {boolean}
+   */
+  static canUpload() {
+    return game.user.isGM && game.user.can('FILES_UPLOAD') && game.user.can('FILES_BROWSE');
   }
 
   /**
    * Generate a data URL for a letter icon (for inline display in config UI).
-   * Does not require file upload — rendered entirely client-side.
    * @param {string} letter
    * @param {{ bg: string, text: string }} colors
    * @returns {string} data URL
    */
   static generateDataUrl(letter, colors) {
-    const iconCanvas = document.createElement('canvas');
-    iconCanvas.width = ICON_SIZE;
-    iconCanvas.height = ICON_SIZE;
-    const ctx = iconCanvas.getContext('2d');
-    this._drawRoundedRect(ctx, 10, 10, 80, 80, 30, colors.bg);
-    this._drawLetter(ctx, letter, colors.text);
-    return iconCanvas.toDataURL('image/png');
+    return this._drawIcon(letter, colors).toDataURL('image/png');
   }
 
   /**
    * Ensure the icon storage directory exists, creating parent directories as needed.
    */
   static async createDirectory() {
-    const fullPath = this.getDirectoryPath();
-    const segments = fullPath.split('/').filter(Boolean);
+    const FilePicker = getFilePicker();
+    const segments = this.getDirectoryPath().split('/').filter(Boolean);
 
     // Create each directory segment in order (e.g. "assets" then "assets/niks-token-tags")
     let currentPath = '';
@@ -117,83 +107,69 @@ export class IconGenerator {
   }
 
   /**
-   * Generate and save the icon image for a given letter.
+   * Generate and upload the icon image for a letter, unless a file for these colors already exists.
    * @param {string} letter - Single uppercase letter
    * @param {{ bg: string, text: string }} colors - Background and text colors
-   * @param {boolean} [overwrite=true] - Whether to overwrite existing icons
+   * @param {string[]|null} [existingFiles] - Paths already in the directory, if known
    */
-  static async saveLetterIcon(letter, colors, overwrite = true) {
-    if (!overwrite) {
-      try {
-        const directory = await FilePicker.browse(ACTIVE_SOURCE, this.getDirectoryPath());
-        const existingPath = directory.files.find(f => this._isLetterFile(f, letter));
-        if (existingPath) {
-          // File already exists — store its path for reference
-          this._uploadedPaths.set(letter, existingPath);
-          return;
-        }
-      } catch (e) {
-        // Directory doesn't exist yet — continue to create the icon
-      }
+  static async saveLetterIcon(letter, colors, existingFiles = null) {
+    const fileName = this.getFileName(letter, colors);
+    const existing = existingFiles?.find(f => this._isFile(f, fileName));
+    if (existing) {
+      this._uploadedPaths.set(fileName, existing);
+      return;
     }
-
-    const iconCanvas = document.createElement('canvas');
-    iconCanvas.width = ICON_SIZE;
-    iconCanvas.height = ICON_SIZE;
-    const ctx = iconCanvas.getContext('2d');
-
-    // Draw rounded rectangle background
-    this._drawRoundedRect(ctx, 10, 10, 80, 80, 30, colors.bg);
-
-    // Draw letter text
-    this._drawLetter(ctx, letter, colors.text);
-
-    // Export and upload
-    await this._uploadFromCanvas(iconCanvas, letter);
+    await this._uploadFromCanvas(this._drawIcon(letter, colors), fileName);
   }
 
   /**
-   * Generate and save icons for all 26 letters using current settings.
-   * @param {boolean} [overwrite=false]
+   * Generate any missing icons for the current colors of all 26 letters.
    */
-  static async generateAllIcons(overwrite = false) {
+  static async generateAllIcons() {
+    if (!this.canUpload()) {
+      log('This user may not upload files — skipping icon generation.');
+      return;
+    }
+
     // Browse the directory once (instead of once per letter); create it only if it's missing
-    let existingFiles = null;
+    let existingFiles = [];
     try {
-      const directory = await FilePicker.browse(ACTIVE_SOURCE, this.getDirectoryPath());
+      const directory = await getFilePicker().browse(ACTIVE_SOURCE, this.getDirectoryPath());
       existingFiles = directory.files;
     } catch (e) {
       await this.createDirectory();
     }
 
-    const colors = Settings.getColors();
-    const missing = [];
-    for (const letter of LETTERS) {
-      const existingPath = overwrite ? null : existingFiles?.find(f => this._isLetterFile(f, letter));
-      if (existingPath) {
-        this._uploadedPaths.set(letter, existingPath);
-      } else {
-        missing.push(letter);
-      }
-    }
-
-    await Promise.all(missing.map(letter => {
-      const letterColors = colors[letter] ?? { bg: '#757575', text: '#FFFFFF' };
-      return this.saveLetterIcon(letter, letterColors, true);
-    }));
-    this.refreshImages();
+    const missing = LETTERS.filter(letter => !existingFiles.some(f => this._isFile(f, this.getFileName(letter))));
+    await Promise.all(LETTERS.map(letter => this.saveLetterIcon(letter, Settings.getLetterColor(letter), existingFiles)));
 
     log(`Letter icons ready (${missing.length} generated, ${LETTERS.length - missing.length} existing).`);
   }
 
   /**
-   * Whether a browsed file path is the icon file for a letter.
+   * Whether a browsed file path is the given icon file.
    * @param {string} filePath
-   * @param {string} letter
+   * @param {string} fileName
    * @returns {boolean}
    */
-  static _isLetterFile(filePath, letter) {
-    return filePath.endsWith(`/${this.getFileName(letter)}`) || filePath === this.getFilePath(letter);
+  static _isFile(filePath, fileName) {
+    return decodeURIComponent(filePath.split('?')[0]).endsWith(`/${fileName}`);
+  }
+
+  /**
+   * Draw a letter icon onto a new canvas.
+   * @param {string} letter
+   * @param {{ bg: string, text: string }} colors
+   * @returns {HTMLCanvasElement}
+   */
+  static _drawIcon(letter, colors) {
+    const iconCanvas = document.createElement('canvas');
+    iconCanvas.width = ICON_SIZE;
+    iconCanvas.height = ICON_SIZE;
+    const ctx = iconCanvas.getContext('2d');
+    this._drawRoundedRect(ctx, 10, 10, 80, 80, 30, colors.bg);
+    this._drawLetter(ctx, letter, colors.text);
+    return iconCanvas;
   }
 
   /**
@@ -250,33 +226,21 @@ export class IconGenerator {
    * Convert canvas to blob and upload via FilePicker.
    * Stores the result path for later use.
    * @param {HTMLCanvasElement} iconCanvas
-   * @param {string} letter
+   * @param {string} fileName
    */
-  static async _uploadFromCanvas(iconCanvas, letter) {
-    return new Promise((resolve, reject) => {
-      iconCanvas.toBlob(async (blob) => {
-        try {
-          if (!blob) {
-            reject(new Error(`Failed to create blob for letter "${letter}"`));
-            return;
-          }
-          const file = new File([blob], this.getFileName(letter), { type: blob.type });
-          const result = await FilePicker.upload(ACTIVE_SOURCE, this.getDirectoryPath(), file, {}, { notify: false });
+  static async _uploadFromCanvas(iconCanvas, fileName) {
+    const blob = await new Promise(resolve => iconCanvas.toBlob(resolve, `image/${FILE_EXT}`));
+    if (!blob) throw new Error(`Failed to create image for "${fileName}"`);
 
-          // Store the actual path returned by Foundry
-          const resultPath = result?.path;
-          if (resultPath) {
-            this._uploadedPaths.set(letter, resultPath);
-            log(`Uploaded icon for letter "${letter}" → path: "${resultPath}"`);
-          } else {
-            log(`Uploaded icon for letter "${letter}" (no path in result)`);
-          }
-          resolve();
-        } catch (error) {
-          console.error(`${MODULE} | Failed to upload icon for letter "${letter}":`, error);
-          reject(error);
-        }
-      }, `image/${FILE_EXT}`);
-    });
+    const file = new File([blob], fileName, { type: blob.type });
+    try {
+      const result = await getFilePicker().upload(ACTIVE_SOURCE, this.getDirectoryPath(), file, {}, { notify: false });
+      const resultPath = result?.path;
+      if (resultPath) this._uploadedPaths.set(fileName, resultPath);
+      log(`Uploaded icon "${fileName}" → path: "${resultPath ?? '(none returned)'}"`);
+    } catch (error) {
+      console.error(`${MODULE} | Failed to upload icon "${fileName}":`, error);
+      throw error;
+    }
   }
 }

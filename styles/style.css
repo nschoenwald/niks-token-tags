@@ -4,10 +4,16 @@
 
 /* ----- Color Config Settings Form ----- */
 
+#niks-tt-color-config {
+  --niks-tt-border: var(--color-border-light-tertiary, #7a7971);
+  --niks-tt-row-hover: color-mix(in srgb, currentColor 6%, transparent);
+}
+
 .niks-tt-color-config {
   height: 100%;
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
 
 .niks-tt-color-config .scroll-region {
@@ -19,6 +25,7 @@
 
 .niks-tt-color-table {
   width: 100%;
+  margin: 0;
   border-collapse: collapse;
 }
 
@@ -26,19 +33,19 @@
   font-weight: bold;
   text-align: left;
   padding: 4px 6px;
-  border-bottom: 2px solid var(--color-border-light-tertiary, #999);
+  border-bottom: 2px solid var(--niks-tt-border);
   position: sticky;
   top: 0;
-  background: var(--color-base, var(--color-bg, #1a1a2e));
+  background: var(--background);
   z-index: 1;
 }
 
 .niks-tt-color-table tbody tr {
-  border-bottom: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.1));
+  border-bottom: 1px solid var(--niks-tt-border);
 }
 
 .niks-tt-color-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--niks-tt-row-hover);
 }
 
 .niks-tt-color-table td {
@@ -52,59 +59,32 @@
   text-align: center;
 }
 
-.niks-tt-col-color {
-  width: 50px;
+.niks-tt-col-color color-picker {
+  width: 130px;
 }
 
-/* Color picker inputs — visible border so white/light colors don't disappear */
-.niks-tt-col-color input[type="color"] {
-  width: 40px;
-  height: 28px;
-  padding: 2px;
-  border: 2px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.3));
-  border-radius: 3px;
-  cursor: pointer;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.niks-tt-col-color input[type="color"]::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-
-.niks-tt-col-color input[type="color"]::-webkit-color-swatch {
-  border: 1px solid rgba(0, 0, 0, 0.3);
-  border-radius: 2px;
-}
-
-.niks-tt-col-hex {
-  width: 80px;
-}
-
-.niks-tt-col-hex input[type="text"] {
-  width: 72px;
-  font-family: monospace;
-  font-size: 0.85em;
+.niks-tt-col-color color-picker input[type="text"] {
+  font-family: var(--font-mono, monospace);
 }
 
 .niks-tt-col-preview {
-  width: 40px;
+  width: 50px;
   text-align: center;
 }
 
 .niks-tt-preview-icon {
   width: 28px;
   height: 28px;
+  border: none;
   border-radius: 6px;
   vertical-align: middle;
 }
 
 /* Bottom buttons */
 .niks-tt-bottom-buttons {
-  border-top: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.2));
+  flex: 0 0 auto;
+  border-top: 1px solid var(--niks-tt-border);
   padding-top: 8px;
-  margin-top: 4px;
   display: flex;
   justify-content: center;
 }
