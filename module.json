@@ -2,10 +2,10 @@
   "id": "niks-token-tags",
   "title": "Nik's Token Tags",
   "description": "Automatically renames duplicate NPC tokens in combat with alphabetical suffixes (A, B, C…) and applies color-coded letter effects for easy identification.",
-  "version": "14.5.1",
+  "version": "14.5.2",
   "compatibility": {
     "minimum": "13",
-    "verified": "14",
+    "verified": "14.371",
     "maximum": "14"
   },
   "authors": [

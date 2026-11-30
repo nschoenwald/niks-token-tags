@@ -1,5 +1,9 @@
 # Changelog
 
+## 14.5.2
+
+- Verified with Foundry 14.371. Nothing else changes.
+
 ## 14.5.1
 
 - French translation: 1 text whose English changed recently shows in English until its updated French has been reviewed.
