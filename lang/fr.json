@@ -6,8 +6,7 @@
         "Hint": "Renomme automatiquement les tokens de PNJ en double pendant un combat avec des suffixes alphabétiques et leur applique des effets à code couleur."
       },
       "uniqueLetters": {
-        "Name": "Lettres uniques globalement",
-        "Hint": "Si activé, attribue des lettres uniques à tous les types de PNJ du combat (par ex. Gobelin A, Hobgobelin B). Si désactivé, les lettres sont attribuées par type d'acteur (par ex. Gobelin A, Hobgobelin A)."
+        "Name": "Lettres uniques globalement"
       },
       "includeSingletons": {
         "Name": "Lettrer les créatures uniques",

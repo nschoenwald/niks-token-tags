@@ -1,5 +1,9 @@
 # Changelog
 
+## 14.5.1
+
+- French translation: 1 text whose English changed recently shows in English until its updated French has been reviewed.
+
 ## 14.5.0
 
 ### Fixes
