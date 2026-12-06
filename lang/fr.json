@@ -6,7 +6,8 @@
         "Hint": "Renomme automatiquement les tokens de PNJ en double pendant un combat avec des suffixes alphabétiques et leur applique des effets à code couleur."
       },
       "uniqueLetters": {
-        "Name": "Lettres uniques globalement"
+        "Name": "Lettres uniques globalement",
+        "Hint": "Lorsqu'elle est activée, attribue des lettres uniques à l'ensemble des PNJ du combat (par ex. Gobelin A, Hobgobelin B). Lorsqu'elle est désactivée, les lettres recommencent pour chaque nom de créature (par ex. Gobelin A, Hobgobelin A)."
       },
       "includeSingletons": {
         "Name": "Lettrer les créatures uniques",
@@ -36,7 +37,9 @@
       "bgColorHeader": "Fond",
       "textColorHeader": "Texte",
       "previewHeader": "Aperçu",
-      "resetDefaults": "Rétablir les valeurs par défaut"
-    }
+      "resetDefaults": "Rétablir les valeurs par défaut",
+      "invalidColor": "Les couleurs doivent être des valeurs hexadécimales comme #E53935. La valeur non valide n'a pas été enregistrée."
+    },
+    "effectName": "Token Tag {letter}"
   }
 }

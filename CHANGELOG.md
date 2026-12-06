@@ -1,5 +1,9 @@
 # Changelog
 
+## 14.5.3
+
+- French translation: Fully reviewed by Kameleau again. Thank you!
+
 ## 14.5.2
 
 - Verified with Foundry 14.371. Nothing else changes.
