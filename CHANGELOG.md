@@ -1,5 +1,10 @@
 # Changelog
 
+## 14.6.0
+
+- **Works with Nik's Hide NPC Names.** Players see "Unknown Creature [A]", "Unknown Creature [B]" and so on, also if you rename a tagged token during combat. The original Hide NPC Names is still supported.
+- Needs Foundry 14.371 or newer. Foundry V13 is no longer supported.
+
 ## 14.5.3
 
 - French translation: Fully reviewed by Kameleau again. Thank you!

@@ -11,9 +11,9 @@ A [Foundry VTT](https://foundryvtt.com/) module that automatically renames dupli
 
 ## Compatibility
 
-- **Foundry VTT:** V13 – V14
+- **Foundry VTT:** V14 (14.371 or newer)
 - **Game System:** System-agnostic (Dedicated support for DnD5e, PF2e, and Shadowdark)
-- **Module Integrations:** Built-in deep compatibility with `hide-npc-names` ensuring token tag suffixes (`[A]`, `[B]`, etc.) are never censored or stripped on token nameplates, in the combat tracker, or in chat cards (sender alias, description, tooltips, and roll formulas).
+- **Module Integrations:** Works with [Nik's Hide NPC Names](https://github.com/nschoenwald/niks-hide-npc-names): players see "Unknown Creature [A]", so they can tell hidden enemies apart. Built-in deep compatibility with the original `hide-npc-names` too, ensuring token tag suffixes (`[A]`, `[B]`, etc.) are never censored or stripped on token nameplates, in the combat tracker, or in chat cards (sender alias, description, tooltips, and roll formulas).
 ---
 
 ## Features

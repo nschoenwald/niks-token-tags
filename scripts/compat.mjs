@@ -1,7 +1,11 @@
 import { MODULE, FLAGS, log } from './const.mjs';
 
 /**
- * Handles compatibility with the hide-npc-names module.
+ * Handles compatibility with the modules that hide NPC names.
+ *
+ * Nik's Hide NPC Names (`niks-hide-npc-names`) keeps the tag suffix of a name by itself and asks this module for the
+ * letter of creatures whose name has none (`_registerNative`). Nothing is patched for it. The rest of this class is
+ * for the original hide-npc-names.
  *
  * hide-npc-names replaces NPC names with generic placeholders (e.g. "Unknown Creature")
  * when configured to hide names from players. It also searches chat cards and censors
@@ -63,7 +67,11 @@ export class Compatibility {
    * Can be called during `init` and `setup` (idempotent).
    */
   static async init() {
-    if (!game.modules.get('hide-npc-names')?.active) return;
+    // Nik's Hide NPC Names stays off while the original is active
+    if (!game.modules.get('hide-npc-names')?.active) {
+      this._registerNative();
+      return;
+    }
 
     if (this._initialized) {
       this.sync();
@@ -90,6 +98,37 @@ export class Compatibility {
     if (this._HideNPCNamesRef && game.hnn) {
       game.hnn.getReplacementInfo = this._HideNPCNamesRef.getReplacementInfo;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Nik's Hide NPC Names
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Tell Nik's Hide NPC Names the letters. Its API exists after its own `init` hook, which can run after ours; then
+   * this succeeds in `setup`.
+   */
+  static _registerNative() {
+    if (this._initialized) return;
+    const hideNames = game.modules.get('niks-hide-npc-names');
+    if (!hideNames?.active || !hideNames.api?.registerTagProvider) return;
+    this._initialized = true;
+    this._registerCacheHooks();
+    hideNames.api.registerTagProvider(actor => this._getCreatureLetter(actor));
+  }
+
+  /**
+   * The letter of exactly this creature, from its token tag effect or its combatant. Unlike `extractLetter`, an
+   * untagged token never gets the letter of another token of the same actor.
+   * @param {Actor} actor
+   * @returns {string|null}
+   */
+  static _getCreatureLetter(actor) {
+    const letter = this._getEffectLetter(actor);
+    if (letter) return letter;
+    const { byToken, byActor } = this._getLetterIndex();
+    if (actor.isToken) return byToken.get(actor.token.id) ?? null;
+    return (actor.prototypeToken?.actorLink && byActor.get(actor.id)) || null;
   }
 
   // ---------------------------------------------------------------------------
