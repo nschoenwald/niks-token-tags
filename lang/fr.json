@@ -2,8 +2,7 @@
   "niks-token-tags": {
     "settings": {
       "enabled": {
-        "Name": "Activer Token Tags",
-        "Hint": "Renomme automatiquement les tokens de PNJ en double pendant un combat avec des suffixes alphabétiques et leur applique des effets à code couleur."
+        "Name": "Activer Token Tags"
       },
       "uniqueLetters": {
         "Name": "Lettres uniques globalement",
@@ -14,12 +13,7 @@
         "Hint": "Si activé, les créatures seules de leur type dans le combat reçoivent aussi une lettre (par ex. Boss A). Si désactivé, seules les créatures ayant des doublons du même type reçoivent une lettre."
       },
       "restoreOnCombatEnd": {
-        "Name": "Restaurer les noms à la fin du combat",
-        "Hint": "À la suppression du combat, restaure les noms d'origine des tokens et retire les effets de lettre."
-      },
-      "iconDirectory": {
-        "Name": "Dossier de stockage des icônes",
-        "Hint": "Dossier des données utilisateur où sont stockées les icônes de lettre générées. Toute modification nécessite un rechargement."
+        "Name": "Restaurer les noms à la fin du combat"
       },
       "colorConfigMenu": {
         "Name": "Couleurs des lettres",
@@ -39,7 +33,6 @@
       "previewHeader": "Aperçu",
       "resetDefaults": "Rétablir les valeurs par défaut",
       "invalidColor": "Les couleurs doivent être des valeurs hexadécimales comme #E53935. La valeur non valide n'a pas été enregistrée."
-    },
-    "effectName": "Token Tag {letter}"
+    }
   }
 }

@@ -3,7 +3,7 @@
     "settings": {
       "enabled": {
         "Name": "Token Tags aktivieren",
-        "Hint": "Benennt doppelte NSC-Token im Kampf automatisch mit alphabetischen Zusätzen um und versieht sie mit farbcodierten Effekten."
+        "Hint": "Benennt doppelte NSC-Token im Kampf automatisch mit alphabetischen Zusätzen um und markiert sie mit einem farbigen Buchstaben."
       },
       "uniqueLetters": {
         "Name": "Buchstaben global eindeutig",
@@ -13,18 +13,52 @@
         "Name": "Einzelne Kreaturen beschriften",
         "Hint": "Wenn aktiviert, erhalten auch Kreaturen einen Buchstaben, die als einzige ihrer Art im Kampf sind (z. B. Boss A). Wenn deaktiviert, erhalten nur Kreaturen mit Duplikaten derselben Art Buchstaben."
       },
+      "includeNeutral": {
+        "Name": "Neutrale Kreaturen beschriften",
+        "Hint": "Wenn aktiviert, werden neutrale Token wie Gegner behandelt und können Buchstaben erhalten. Wenn deaktiviert, gilt das nur für feindliche und geheime Token."
+      },
+      "includeHidden": {
+        "Name": "Verborgene Kreaturen beschriften",
+        "Hint": "Wenn aktiviert, erhalten auch vor den Spielern verborgene Kreaturen sofort Buchstaben. Wenn deaktiviert, erhalten sie erst einen, sobald ihr Token oder ihr Eintrag in der Kampfübersicht sichtbar wird. So verrät sie keine Lücke in den Buchstaben."
+      },
       "restoreOnCombatEnd": {
         "Name": "Namen bei Kampfende wiederherstellen",
-        "Hint": "Stellt beim Löschen des Kampfes die ursprünglichen Token-Namen wieder her und entfernt die Buchstaben-Effekte."
+        "Hint": "Stellt den ursprünglichen Token-Namen wieder her und entfernt den Buchstaben, wenn der Kampf gelöscht wird oder ein Token ihn verlässt."
       },
-      "iconDirectory": {
-        "Name": "Speicherordner für Symbole",
-        "Hint": "Ordner in den Benutzerdaten, in dem die erzeugten Buchstabensymbole gespeichert werden. Eine Änderung erfordert ein Neuladen."
+      "tokenBadge": {
+        "Name": "Buchstabe auf Token",
+        "Hint": "Wo der farbige Buchstabe auf Token angezeigt wird. Foundry zeigt Effektsymbole ab der oberen linken Ecke, Balken am oberen und unteren Rand.",
+        "Choices": {
+          "topLeft": "Oben links",
+          "top": "Oben",
+          "topRight": "Oben rechts",
+          "left": "Links",
+          "center": "Mitte",
+          "right": "Rechts",
+          "bottomLeft": "Unten links",
+          "bottom": "Unten",
+          "bottomRight": "Unten rechts",
+          "none": "Nicht anzeigen"
+        }
+      },
+      "trackerBadge": {
+        "Name": "Buchstabe in der Kampfübersicht",
+        "Hint": "Wo der farbige Buchstabe in der Kampfübersicht angezeigt wird.",
+        "Choices": {
+          "name": "Vor dem Namen",
+          "effects": "Vor den Effekten",
+          "none": "Nicht anzeigen"
+        }
       },
       "colorConfigMenu": {
         "Name": "Buchstabenfarben",
         "Label": "Farben konfigurieren",
         "Hint": "Passt die Hintergrund- und Textfarben jeder Buchstabenmarkierung an."
+      },
+      "cleanupMenu": {
+        "Name": "Übrig gebliebene Buchstaben",
+        "Label": "Aufräumen",
+        "Hint": "Entfernt auf allen Szenen die Buchstaben aller Token, die nicht in einem Kampf sind, sowie die Buchstaben-Effekte älterer Versionen."
       },
       "debug": {
         "Name": "Debug-Protokollierung",
@@ -40,6 +74,11 @@
       "resetDefaults": "Auf Standard zurücksetzen",
       "invalidColor": "Farben müssen Hex-Werte wie #E53935 sein. Der ungültige Wert wurde nicht gespeichert."
     },
-    "effectName": "Token-Tag {letter}"
+    "cleanup": {
+      "title": "Übrig gebliebene Buchstaben aufräumen",
+      "content": "Auf allen Szenen die Buchstaben aller Token entfernen, die nicht in einem Kampf sind? Namen, die auf einen Buchstaben wie „[A]“ enden, werden wiederhergestellt. Das lässt sich nicht rückgängig machen.",
+      "done": "Token Tags: {count} Token aufgeräumt.",
+      "failed": "Token Tags: Das Aufräumen ist fehlgeschlagen. Details stehen in der Konsole (F12)."
+    }
   }
 }

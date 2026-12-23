@@ -33,71 +33,69 @@ export const DEFAULT_COLORS = {
   Z: { bg: '#78909C', text: '#FFFFFF' },
 };
 
+/** Places for the badge on a token, as [x, y] fractions of the free space. */
+export const TOKEN_POSITIONS = {
+  topLeft: [0, 0],
+  top: [0.5, 0],
+  topRight: [1, 0],
+  left: [0, 0.5],
+  center: [0.5, 0.5],
+  right: [1, 0.5],
+  bottomLeft: [0, 1],
+  bottom: [0.5, 1],
+  bottomRight: [1, 1],
+};
+
 export class Settings {
   static ENABLED = 'enabled';
   static UNIQUE_LETTERS = 'uniqueLetters';
   static INCLUDE_SINGLETONS = 'includeSingletons';
+  static INCLUDE_NEUTRAL = 'includeNeutral';
+  static INCLUDE_HIDDEN = 'includeHidden';
   static RESTORE_ON_COMBAT_END = 'restoreOnCombatEnd';
-  static ICON_DIRECTORY = 'iconDirectory';
+  static TOKEN_BADGE = 'tokenBadge';
+  static TRACKER_BADGE = 'trackerBadge';
   static COLORS = 'colors';
+  static DATA_VERSION = 'dataVersion';
   static DEBUG = 'debug';
 
   /**
    * Register all module settings.
-   * @param {typeof import('./color-config.mjs').ColorConfig} ColorConfigClass
-   * @param {object} [callbacks]
-   * @param {Function} [callbacks.onTaggingChange] - Called when a setting that decides which tokens are tagged changes
+   * @param {object} config
+   * @param {Function} config.ColorConfig - Application of the color menu
+   * @param {Function} config.CleanupMenu - Application of the cleanup menu
+   * @param {Function} config.onTaggingChange - Called when a setting that decides which tokens are tagged changes
+   * @param {Function} config.onBadgeChange - Called when the look or place of the badges changes
    */
-  static registerSettings(ColorConfigClass, { onTaggingChange } = {}) {
-    game.settings.register(MODULE, this.ENABLED, {
-      name: `${MODULE}.settings.enabled.Name`,
-      hint: `${MODULE}.settings.enabled.Hint`,
+  static registerSettings({ ColorConfig, CleanupMenu, onTaggingChange, onBadgeChange }) {
+    const registerTagging = (key, defaultValue) => game.settings.register(MODULE, key, {
+      name: `${MODULE}.settings.${key}.Name`,
+      hint: `${MODULE}.settings.${key}.Hint`,
       scope: 'world',
       config: true,
       type: Boolean,
-      default: true,
-      onChange: () => onTaggingChange?.(),
+      default: defaultValue,
+      onChange: () => onTaggingChange(),
     });
+    registerTagging(this.ENABLED, true);
+    registerTagging(this.UNIQUE_LETTERS, true);
+    registerTagging(this.INCLUDE_SINGLETONS, false);
+    registerTagging(this.INCLUDE_NEUTRAL, true);
+    registerTagging(this.INCLUDE_HIDDEN, true);
+    registerTagging(this.RESTORE_ON_COMBAT_END, true);
 
-    game.settings.register(MODULE, this.UNIQUE_LETTERS, {
-      name: `${MODULE}.settings.uniqueLetters.Name`,
-      hint: `${MODULE}.settings.uniqueLetters.Hint`,
-      scope: 'world',
-      config: true,
-      type: Boolean,
-      default: true,
-      onChange: () => onTaggingChange?.(),
-    });
-
-    game.settings.register(MODULE, this.INCLUDE_SINGLETONS, {
-      name: `${MODULE}.settings.includeSingletons.Name`,
-      hint: `${MODULE}.settings.includeSingletons.Hint`,
-      scope: 'world',
-      config: true,
-      type: Boolean,
-      default: false,
-      onChange: () => onTaggingChange?.(),
-    });
-
-    game.settings.register(MODULE, this.RESTORE_ON_COMBAT_END, {
-      name: `${MODULE}.settings.restoreOnCombatEnd.Name`,
-      hint: `${MODULE}.settings.restoreOnCombatEnd.Hint`,
-      scope: 'world',
-      config: true,
-      type: Boolean,
-      default: true,
-    });
-
-    game.settings.register(MODULE, this.ICON_DIRECTORY, {
-      name: `${MODULE}.settings.iconDirectory.Name`,
-      hint: `${MODULE}.settings.iconDirectory.Hint`,
+    const registerPlace = (key, defaultValue, places) => game.settings.register(MODULE, key, {
+      name: `${MODULE}.settings.${key}.Name`,
+      hint: `${MODULE}.settings.${key}.Hint`,
       scope: 'world',
       config: true,
       type: String,
-      default: 'assets/niks-token-tags',
-      filePicker: 'folder',
-      requiresReload: true,
+      choices: Object.fromEntries(places.map(place => [place, `${MODULE}.settings.${key}.Choices.${place}`])),
+      default: defaultValue,
+      onChange: () => onBadgeChange(),
     });
+    registerPlace(this.TOKEN_BADGE, 'topRight', [...Object.keys(TOKEN_POSITIONS), 'none']);
+    registerPlace(this.TRACKER_BADGE, 'effects', ['name', 'effects', 'none']);
 
     game.settings.register(MODULE, this.DEBUG, {
       name: `${MODULE}.settings.debug.Name`,
@@ -115,6 +113,14 @@ export class Settings {
       config: false,
       type: Object,
       default: DEFAULT_COLORS,
+      onChange: () => onBadgeChange(),
+    });
+
+    game.settings.register(MODULE, this.DATA_VERSION, {
+      scope: 'world',
+      config: false,
+      type: Number,
+      default: 0,
     });
 
     game.settings.registerMenu(MODULE, 'color-config-menu', {
@@ -122,19 +128,28 @@ export class Settings {
       label: `${MODULE}.settings.colorConfigMenu.Label`,
       hint: `${MODULE}.settings.colorConfigMenu.Hint`,
       icon: 'fas fa-palette',
-      type: ColorConfigClass,
+      type: ColorConfig,
+      restricted: true,
+    });
+
+    game.settings.registerMenu(MODULE, 'cleanup-menu', {
+      name: `${MODULE}.settings.cleanupMenu.Name`,
+      label: `${MODULE}.settings.cleanupMenu.Label`,
+      hint: `${MODULE}.settings.cleanupMenu.Hint`,
+      icon: 'fa-solid fa-broom',
+      type: CleanupMenu,
       restricted: true,
     });
   }
 
   /**
-   * Get the color configuration for a specific letter.
-   * @param {string} letter - Single uppercase letter
+   * The colors of a letter. Tags with two letters (more than 26 enemies) use the color of the last one.
+   * @param {string} letter
    * @returns {{ bg: string, text: string }}
    */
   static getLetterColor(letter) {
-    const colors = game.settings.get(MODULE, this.COLORS);
-    return colors[letter] ?? DEFAULT_COLORS[letter] ?? { bg: '#757575', text: '#FFFFFF' };
+    const key = letter.at(-1);
+    return this.getColors()[key] ?? DEFAULT_COLORS[key];
   }
 
   /**
@@ -143,13 +158,5 @@ export class Settings {
    */
   static getColors() {
     return game.settings.get(MODULE, this.COLORS);
-  }
-
-  /**
-   * Get the configured icon storage directory path.
-   * @returns {string}
-   */
-  static getIconDirectory() {
-    return game.settings.get(MODULE, this.ICON_DIRECTORY);
   }
 }

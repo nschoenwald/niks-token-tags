@@ -1,30 +1,25 @@
-import { MODULE, log } from './const.mjs';
+import { Badge } from './badge.mjs';
+import { registerHideNames } from './hide-names.mjs';
 import { Settings } from './settings.mjs';
+import { CleanupMenu } from './cleanup-menu.mjs';
 import { ColorConfig } from './color-config.mjs';
-import { IconGenerator } from './icon-generator.mjs';
-import { CombatMarker } from './combat-marker.mjs';
-import { Compatibility } from './compat.mjs';
-
-log('Module loaded.');
+import { Tagger } from './tagger.mjs';
 
 Hooks.once('init', () => {
-  Settings.registerSettings(ColorConfig, { onTaggingChange: () => CombatMarker.reprocessAll() });
-  Compatibility.init();
+  Settings.registerSettings({
+    ColorConfig,
+    CleanupMenu,
+    onTaggingChange: () => Tagger.requestPass(),
+    onBadgeChange: () => Badge.refreshAll(),
+  });
+  Badge.registerHooks();
 });
 
-Hooks.once('setup', () => {
-  Compatibility.init();
-});
+// The API of Nik's Hide NPC Names exists after its `init`
+Hooks.once('setup', registerHideNames);
 
 Hooks.once('ready', () => {
-  Compatibility.sync();
-
-  // Only a GM who may upload files generates the icons. Combat processing waits for this,
-  // but its hooks are registered right away so no combatant added meanwhile is missed.
-  IconGenerator.ready = IconGenerator.generateAllIcons().catch(error => {
-    console.error(`${MODULE} | Failed to generate letter icons:`, error);
-  });
-
-  CombatMarker.registerHooks();
-  log('Module ready.');
+  Tagger.registerHooks();
+  // Catch up on what happened while no GM was connected
+  Tagger.requestPass();
 });

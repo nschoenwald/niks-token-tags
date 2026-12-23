@@ -3,7 +3,7 @@
     "settings": {
       "enabled": {
         "Name": "Enable Token Tags",
-        "Hint": "Automatically rename duplicate NPC tokens in combat with alphabetical suffixes and apply color-coded effects."
+        "Hint": "Automatically rename duplicate NPC tokens in combat with alphabetical suffixes and mark them with a colored letter badge."
       },
       "uniqueLetters": {
         "Name": "Unique Letters Globally",
@@ -13,18 +13,52 @@
         "Name": "Letter Unique Creatures",
         "Hint": "When enabled, creatures that are the only one of their type in the combat will also receive a letter (e.g. Boss A). When disabled, only creatures with duplicates of the same type receive letters."
       },
+      "includeNeutral": {
+        "Name": "Letter Neutral Creatures",
+        "Hint": "When enabled, neutral tokens are treated like enemies and can receive letters. When disabled, only hostile and secret tokens do."
+      },
+      "includeHidden": {
+        "Name": "Letter Hidden Creatures",
+        "Hint": "When enabled, creatures hidden from players receive letters right away. When disabled, they get one once their token or combat tracker entry is revealed, so a gap in the letters doesn't give them away."
+      },
       "restoreOnCombatEnd": {
         "Name": "Restore Names on Combat End",
-        "Hint": "When combat is deleted, restore original token names and remove letter effects."
+        "Hint": "When combat is deleted or a token leaves it, restore the original token name and remove the letter."
       },
-      "iconDirectory": {
-        "Name": "Icon Storage Directory",
-        "Hint": "Directory in user data where generated letter icons are stored. Changing this requires a reload."
+      "tokenBadge": {
+        "Name": "Badge on Tokens",
+        "Hint": "Where the letter badge is shown on tokens. Foundry shows effect icons from the top left, bars at the top and bottom edge.",
+        "Choices": {
+          "topLeft": "Top Left",
+          "top": "Top",
+          "topRight": "Top Right",
+          "left": "Left",
+          "center": "Center",
+          "right": "Right",
+          "bottomLeft": "Bottom Left",
+          "bottom": "Bottom",
+          "bottomRight": "Bottom Right",
+          "none": "Not Shown"
+        }
+      },
+      "trackerBadge": {
+        "Name": "Badge in the Combat Tracker",
+        "Hint": "Where the letter badge is shown in the combat tracker.",
+        "Choices": {
+          "name": "In Front of the Name",
+          "effects": "In Front of the Effects",
+          "none": "Not Shown"
+        }
       },
       "colorConfigMenu": {
         "Name": "Letter Color Settings",
         "Label": "Configure Colors",
         "Hint": "Customize the background and text colors used for each letter marker."
+      },
+      "cleanupMenu": {
+        "Name": "Leftover Letters",
+        "Label": "Clean Up",
+        "Hint": "Removes the letters of all tokens that aren't in combat, on every scene, along with the letter effects of older versions."
       },
       "debug": {
         "Name": "Debug Logging",
@@ -40,6 +74,11 @@
       "resetDefaults": "Reset to Defaults",
       "invalidColor": "Colors must be hex values like #E53935. The invalid value was not saved."
     },
-    "effectName": "Token Tag {letter}"
+    "cleanup": {
+      "title": "Clean Up Leftover Letters",
+      "content": "Remove the letters of all tokens that aren't in combat, on every scene? Names ending in a letter like “[A]” are restored. This can't be undone.",
+      "done": "Token Tags: {count} token(s) cleaned up.",
+      "failed": "Token Tags: The cleanup failed. See the console (F12) for details."
+    }
   }
 }

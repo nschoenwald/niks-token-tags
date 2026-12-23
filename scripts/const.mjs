@@ -1,11 +1,10 @@
 export const MODULE = 'niks-token-tags';
 
-export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+/** Token flag holding the letter of a tagged token. The token flags are the only place the module stores its state. */
+export const LETTER_FLAG = 'letter';
 
-export const FLAGS = {
-  ORIGINAL_NAME: 'originalName',
-  COMBAT_LETTER: 'combatLetter',
-};
+/** Token flag holding what the token counted as a duplicate of, so renaming it doesn't cost it its letter. */
+export const GROUP_FLAG = 'group';
 
 /** Cached value of the debug setting, kept current by the setting's onChange. */
 let debugEnabled = false;

@@ -72,12 +72,8 @@
   text-align: center;
 }
 
-.niks-tt-preview-icon {
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 6px;
-  vertical-align: middle;
+.niks-tt-col-preview .niks-tt-badge {
+  --niks-tt-size: 28px;
 }
 
 /* Bottom buttons */
@@ -91,4 +87,27 @@
 
 .niks-tt-bottom-buttons button {
   flex: 0 0 auto;
+}
+
+/* ----- Letter Badge (combat tracker and color preview) ----- */
+
+.niks-tt-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--niks-tt-size, 18px);
+  min-width: var(--niks-tt-size, 18px);
+  padding: 0 0.2em;
+  border-radius: calc(var(--niks-tt-size, 18px) * 0.3);
+  background: var(--niks-tt-bg);
+  color: var(--niks-tt-text);
+  font: bold calc(var(--niks-tt-size, 18px) * 0.7) / 1 Arial, Helvetica, sans-serif;
+  text-shadow: none;
+}
+
+.token-name .name > .niks-tt-badge {
+  margin-right: 0.35em;
+  vertical-align: text-bottom;
 }

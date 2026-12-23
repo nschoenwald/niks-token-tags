@@ -1,5 +1,35 @@
 # Changelog
 
+## 14.7.0
+
+**Before you update:** the original Hide NPC Names module is no longer supported. Names it hides no longer show a letter, but the badges stay visible. [Nik's Hide NPC Names](https://github.com/nschoenwald/niks-hide-npc-names) shows the letters as before.
+
+### New
+
+- **Letters are now badges.** They appear on the token and in the combat tracker, and no longer as an active effect. Character sheets and effect lists stay clean.
+- **Choose where badges go:** in any corner, at any edge or in the center of the token, and in front of the name or the effects in the combat tracker. Both can also be turned off.
+- **Letter Hidden Creatures:** turn this setting off to give hidden creatures a letter only once they are revealed. A gap in the letters no longer tells your players that something is lurking.
+- **Letter Neutral Creatures:** turn this setting off to leave neutral bystanders without letters.
+- **Leftover Letters:** a button in the module settings removes letters from all tokens that aren't in combat, on every scene.
+- **More than 26 enemies** continue with AA, AB… instead of using letters twice.
+
+### Fixes
+
+- Tokens that Foundry numbers or gives an adjective ("Goblin (2)", "Angry Goblin") get letters again.
+- Letters no longer shift in fights with more than 26 enemies.
+- Several tokens of one linked actor each show their own letter.
+- An enemy that turns friendly loses its letter, and no letter is given out twice afterwards.
+- A renamed token keeps its letter during combat.
+- Names that really end in a letter, like "Subject [X]", are left alone.
+- Letters are no longer left behind if combat ends at the wrong moment or while no GM is connected.
+- Combatants added while no GM is connected get their letters when a GM logs in.
+
+### Improvements
+
+- Starting, changing and ending big fights is faster: all changes are sent at once.
+- No more image files: the "Icon Storage Directory" setting is gone. You can delete the old folder (`assets/niks-token-tags` by default).
+- Existing letters and effects are converted automatically the first time a GM logs in.
+
 ## 14.6.0
 
 - **Works with Nik's Hide NPC Names.** Players see "Unknown Creature [A]", "Unknown Creature [B]" and so on, also if you rename a tagged token during combat. The original Hide NPC Names is still supported.

@@ -1,7 +1,6 @@
-import { MODULE, LETTERS } from './const.mjs';
+import { MODULE } from './const.mjs';
+import { LETTERS } from './letters.mjs';
 import { Settings, DEFAULT_COLORS } from './settings.mjs';
-import { IconGenerator } from './icon-generator.mjs';
-import { CombatMarker } from './combat-marker.mjs';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -9,8 +8,7 @@ const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
 
 /**
  * Settings form for configuring the background and text colors for each letter A–Z.
- * Every change is saved right away; icons for new colors are generated and existing letter
- * effects are switched to them.
+ * Every change is saved right away, and all badges are redrawn.
  */
 export class ColorConfig extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -48,24 +46,15 @@ export class ColorConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * Prepare the template context with current color settings.
-   * Uses client-side data URLs for preview icons (no dependency on uploaded files).
    */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
-    context.letters = LETTERS.map(letter => {
-      const color = Settings.getLetterColor(letter);
-      return {
-        letter,
-        bg: color.bg,
-        text: color.text,
-        iconDataUrl: IconGenerator.generateDataUrl(letter, color),
-      };
-    });
+    context.letters = LETTERS.map(letter => ({ letter, ...Settings.getLetterColor(letter) }));
     return context;
   }
 
   /**
-   * Save changed colors, then create their icons and update existing letter effects.
+   * Save changed colors.
    * Invalid values (anything but #rrggbb) are rejected and the form is reset.
    * @this {ColorConfig}
    * @param {SubmitEvent|Event} event
@@ -107,17 +96,11 @@ export class ColorConfig extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Store a color map, create any missing icons and switch existing effects to them.
+   * Store a color map. The setting's onChange redraws the badges on every client.
    * @param {object} colors
    */
   async #applyColors(colors) {
     await game.settings.set(MODULE, Settings.COLORS, colors);
-    try {
-      await IconGenerator.generateAllIcons();
-      await CombatMarker.refreshLetterEffects();
-    } catch (e) {
-      console.warn(`${MODULE} | Failed to update letter icons:`, e);
-    }
     this.render();
   }
 }
